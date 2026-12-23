@@ -2,11 +2,9 @@
 
 **Full-stack cybersecurity assessment workbench** for HTTP security header analysis, offline URL risk inspection, vulnerability management, VAPT PDF reporting, interactive defensive learning labs, and AI-guided remediation.
 
-## Live Preview
+## Live App
 
-- **Shared App URL:** https://ais-pre-a4olhob3o7u7tpc6ivapab-1040626351055.asia-northeast1.run.app
-
-> *Tip:* Once you publish the app to a permanent public URL, replace the link above with your published URL.
+- **Website:** https://tracelab-2.ai.studio
 
 ## Core Modules
 
