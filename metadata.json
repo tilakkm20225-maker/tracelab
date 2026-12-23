@@ -1,0 +1,6 @@
+{
+  "name": "TraceLab",
+  "description": "Full-stack cybersecurity workbench for header analysis, URL risk inspection, vulnerability tracking, VAPT PDF reporting, interactive learning labs, and AI security guidance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 100)
+        && isValidString(data.email, 3, 200)
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.jobTitle is string
+        && data.jobTitle.size() <= 80
+        && data.organization is string
+        && data.organization.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonProgress(data) {
+      return isValidId(data.lessonId)
+        && data.lessonId.size() <= 64
+        && data.completed is bool
+        && isValidNumber(data.quizScore, 0, 100)
+        && data.completedAt is timestamp;
+    }
+
+    function isValidFindingsArray(findings) {
+      return findings is list
+        && findings.size() <= 20
+        && (findings.size() == 0 || findings[0] is map);
+    }
+
+    function isValidAssessment(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.type in ['header', 'url']
+        && isValidString(data.target, 1, 500)
+        && data.sourceMode in ['simulated', 'manual', 'static']
+        && isValidNumber(data.score, 0, 100)
+        && data.grade in ['A+', 'A', 'B', 'C', 'D', 'F']
+        && data.riskLevel in ['Critical', 'High', 'Medium', 'Low', 'Minimal']
+        && isValidString(data.summary, 1, 600)
+        && isValidFindingsArray(data.findings)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVulnerability(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 3, 160)
+        && isValidString(data.description, 5, 2000)
+        && data.severity in ['Critical', 'High', 'Medium', 'Low']
+        && data.status in ['Open', 'In Progress', 'Resolved', 'Accepted']
+        && isValidString(data.asset, 1, 200)
+        && isValidNumber(data.cvssScore, 0, 10)
+        && data.cwe is string
+        && data.cwe.size() <= 40
+        && isValidString(data.remediation, 5, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVulnIdsArray(ids) {
+      return ids is list
+        && ids.size() <= 50
+        && (ids.size() == 0 || (ids[0] is string && ids[0].size() <= 128));
+    }
+
+    function isValidVaptReport(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 3, 160)
+        && isValidString(data.targetEnvironment, 2, 160)
+        && isValidString(data.scope, 5, 1000)
+        && isValidString(data.executiveSummary, 10, 4000)
+        && isValidString(data.authorName, 1, 100)
+        && data.overallRisk in ['Critical', 'High', 'Medium', 'Low', 'Minimal']
+        && isValidNumber(data.findingCount, 0, 1000)
+        && isValidNumber(data.criticalCount, 0, 1000)
+        && isValidNumber(data.highCount, 0, 1000)
+        && isValidNumber(data.mediumCount, 0, 1000)
+        && isValidNumber(data.lowCount, 0, 1000)
+        && isValidVulnIdsArray(data.includedVulnIds)
+        && data.createdAt is timestamp;
+    }
+
+    // ---- /users/{userId} (Strict PII Isolation) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && incoming().keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'jobTitle', 'organization', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'jobTitle', 'organization', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && userId == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'jobTitle', 'organization', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---- /users/{userId}/lessonProgress/{lessonId} (Master Gate) ----
+      match /lessonProgress/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && userId == request.auth.uid
+          && incoming().lessonId == lessonId
+          && incoming().keys().hasAll(['lessonId', 'completed', 'quizScore', 'completedAt'])
+          && incoming().keys().hasOnly(['lessonId', 'completed', 'quizScore', 'completedAt'])
+          && isValidLessonProgress(incoming())
+          && incoming().completedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isValidLessonProgress(incoming())
+          && userId == request.auth.uid
+          && incoming().lessonId == existing().lessonId
+          && incoming().completedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'quizScore', 'completedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+    }
+
+    // ---- /assessments/{assessmentId} ----
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(assessmentId)
+        && incoming().keys().hasAll(['ownerId', 'type', 'target', 'sourceMode', 'score', 'grade', 'riskLevel', 'summary', 'findings', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerId', 'type', 'target', 'sourceMode', 'score', 'grade', 'riskLevel', 'summary', 'findings', 'createdAt'])
+        && isValidAssessment(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(assessmentId) && isOwner(existing().ownerId);
+    }
+
+    // ---- /vulnerabilities/{vulnId} ----
+    match /vulnerabilities/{vulnId} {
+      allow get: if isValidId(vulnId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(vulnId)
+        && incoming().keys().hasAll(['ownerId', 'title', 'description', 'severity', 'status', 'asset', 'cvssScore', 'cwe', 'remediation', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'title', 'description', 'severity', 'status', 'asset', 'cvssScore', 'cwe', 'remediation', 'createdAt', 'updatedAt'])
+        && isValidVulnerability(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(vulnId)
+        && isValidVulnerability(incoming())
+        && isOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Finding Details
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'severity', 'status', 'asset', 'cvssScore', 'cwe', 'remediation', 'updatedAt']) ||
+          // Action: Status Transition
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() && isValidId(vulnId) && isOwner(existing().ownerId);
+    }
+
+    // ---- /reports/{reportId} ----
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && incoming().keys().hasAll(['ownerId', 'title', 'targetEnvironment', 'scope', 'executiveSummary', 'authorName', 'overallRisk', 'findingCount', 'criticalCount', 'highCount', 'mediumCount', 'lowCount', 'includedVulnIds', 'createdAt'])
+        && incoming().keys().hasOnly(['ownerId', 'title', 'targetEnvironment', 'scope', 'executiveSummary', 'authorName', 'overallRisk', 'findingCount', 'criticalCount', 'highCount', 'mediumCount', 'lowCount', 'includedVulnIds', 'createdAt'])
+        && isValidVaptReport(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidId(reportId) && isOwner(existing().ownerId);
+    }
+  }
+}

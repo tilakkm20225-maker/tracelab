@@ -1,0 +1,313 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated TraceLab analyst profile with preferences and role metadata. Contains PII (email) and is strictly private to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown in the workspace and reports."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified account email address."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar URL from Google Auth."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Analyst role or title (e.g., Security Analyst, AppSec Engineer)."
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Organization or team name for VAPT report headers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "jobTitle", "organization", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "Lesson Progress",
+      "description": "Completion and quiz score for an interactive Learning Lab module, scoped under the owning user.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the interactive lesson."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the lesson has been completed."
+        },
+        "quizScore": {
+          "type": "number",
+          "description": "Best percentage score (0-100) on the lesson check."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["lessonId", "completed", "quizScore", "completedAt"]
+    },
+    "Assessment": {
+      "title": "Security Assessment",
+      "description": "Saved HTTP Security Header or URL Risk assessment record belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who executed this assessment."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["header", "url"],
+          "description": "Analyzer module type."
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Simulated target name or inspected URL."
+        },
+        "sourceMode": {
+          "type": "string",
+          "enum": ["simulated", "manual", "static"],
+          "description": "How the input was sourced (ethical offline evaluation)."
+        },
+        "score": {
+          "type": "number",
+          "description": "Computed score from 0 to 100 (for headers: posture score; for URL: risk score)."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["A+", "A", "B", "C", "D", "F"],
+          "description": "Letter grade summary."
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium", "Low", "Minimal"],
+          "description": "Derived risk level."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Short summary of the assessment outcome."
+        },
+        "findings": {
+          "type": "array",
+          "description": "Bounded list of evaluated security checks or risk indicators (max 20 items)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the assessment."
+        }
+      },
+      "required": ["ownerId", "type", "target", "sourceMode", "score", "grade", "riskLevel", "summary", "findings", "createdAt"]
+    },
+    "Vulnerability": {
+      "title": "Vulnerability",
+      "description": "Tracked security finding in the Vulnerability Management System.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the analyst tracking this vulnerability."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Concise finding title."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000,
+          "description": "Technical description and impact."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium", "Low"],
+          "description": "Severity classification."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "In Progress", "Resolved", "Accepted"],
+          "description": "Remediation workflow status."
+        },
+        "asset": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Affected application, endpoint, or simulated lab asset."
+        },
+        "cvssScore": {
+          "type": "number",
+          "description": "CVSS v3.1 base score between 0.0 and 10.0."
+        },
+        "cwe": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional CWE identifier (e.g., CWE-693)."
+        },
+        "remediation": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000,
+          "description": "Recommended mitigation steps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["ownerId", "title", "description", "severity", "status", "asset", "cvssScore", "cwe", "remediation", "createdAt", "updatedAt"]
+    },
+    "VaptReport": {
+      "title": "VAPT Report",
+      "description": "Saved VAPT assessment report metadata and executive summary for PDF export.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the report author."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Report title."
+        },
+        "targetEnvironment": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Target environment or application name."
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000,
+          "description": "Assessment scope and methodology statement."
+        },
+        "executiveSummary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000,
+          "description": "Executive summary paragraph."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Prepared-by analyst name."
+        },
+        "overallRisk": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium", "Low", "Minimal"],
+          "description": "Overall risk rating."
+        },
+        "findingCount": {
+          "type": "number",
+          "description": "Total findings included."
+        },
+        "criticalCount": {
+          "type": "number",
+          "description": "Number of Critical findings."
+        },
+        "highCount": {
+          "type": "number",
+          "description": "Number of High findings."
+        },
+        "mediumCount": {
+          "type": "number",
+          "description": "Number of Medium findings."
+        },
+        "lowCount": {
+          "type": "number",
+          "description": "Number of Low findings."
+        },
+        "includedVulnIds": {
+          "type": "array",
+          "description": "Bounded list of included vulnerability document IDs (max 50)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when generated."
+        }
+      },
+      "required": ["ownerId", "title", "targetEnvironment", "scope", "executiveSummary", "authorName", "overallRisk", "findingCount", "criticalCount", "highCount", "mediumCount", "lowCount", "includedVulnIds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents containing PII, accessible strictly by the owning user."
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Per-user Learning Lab completion records and quiz scores."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "HTTP Security Header and URL Risk assessment history scoped strictly by ownerId."
+    },
+    "/vulnerabilities/{vulnId}": {
+      "schema": { "$ref": "#/entities/Vulnerability" },
+      "description": "Vulnerability Management System findings scoped strictly by ownerId."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/VaptReport" },
+      "description": "Saved VAPT reports and PDF export history scoped strictly by ownerId."
+    }
+  }
+}
